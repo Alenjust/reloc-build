@@ -1,0 +1,42 @@
+# 用 GitHub Actions (macOS runner) 编译 Reloc 源码并产出未签名 IPA
+# 用法:
+#  1. 把本仓库(源码)推到你的 GitHub 私有仓库; 本文件放到 .github/workflows/reloc-iosbuild.yml
+#  2. 在 Actions 页面点 "Run workflow" (默认 push 也会触发)
+#  3. 运行结束后在 Actions 的 "Artifacts" 里下载 Reloc-unsigned.ipa
+#  4. 把该 IPA 导入设备端 SideSync / AltStore 自签安装 (或 Mac 上用 adhoc-sign.sh 签名)
+name: reloc-iosbuild
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build (Release, unsigned)
+        run: |
+          set -e
+          rm -rf build/DerivedData
+          xcodebuild \
+            -project Reloc.xcodeproj \
+            -scheme Reloc \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          rm -rf build/Payload && mkdir -p build/Payload
+          ditto build/DerivedData/Build/Products/Release-iphoneos/Reloc.app build/Payload/Reloc.app
+          cd build && zip -qr Reloc-unsigned.ipa Payload && cd ..
+          ls -lh build/Reloc-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reloc-unsigned
+          path: build/Reloc-unsigned.ipa
